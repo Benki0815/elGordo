@@ -1,0 +1,14 @@
+{
+  "name": "el-gordo-live-tracker",
+  "version": "1.0.0",
+  "description": "Privater selbstgehosteter Live-Tracker mit Gewinn-Alarm fuer die spanische Loteria de Navidad (El Gordo)",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "spiel": "Lotería de Navidad (El Gordo)",
+  "jahr": 2026,
+  "einsatz_gesamt_eur": 200.0,
+  "lose": [
+    { "nummer": "43351", "anzahl": 1, "preis_eur": 20.0 },
+    { "nummer": "32272", "anzahl": 1, "preis_eur": 20.0 },
+    { "nummer": "70693", "anzahl": 1, "preis_eur": 20.0 },
+    { "nummer": "97874", "anzahl": 1, "preis_eur": 20.0 },
+    { "nummer": "54415", "anzahl": 1, "preis_eur": 20.0 },
+    { "nummer": "21796", "anzahl": 1, "preis_eur": 20.0 },
+    { "nummer": "99410", "anzahl": 1, "preis_eur": 20.0 },
+    { "nummer": "30028", "anzahl": 1, "preis_eur": 20.0 },
+    { "nummer": "07849", "anzahl": 1, "preis_eur": 20.0 },
+    { "nummer": "82471", "anzahl": 1, "preis_eur": 20.0 }
+  ]
+}

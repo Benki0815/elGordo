@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>El Gordo Live-Tracker 2026</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <canvas id="confetti-canvas" aria-hidden="true"></canvas>
+
+  <!-- Win Alarm Banner -->
+  <div id="win-banner" class="win-banner hidden" role="alert" aria-live="assertive">
+    <div class="win-banner-inner">
+      <div class="win-banner-text">
+        <div class="win-banner-kicker">GEWINN-ALARM!</div>
+        <h2 id="win-banner-title">Treffer auf deine Lose!</h2>
+        <p id="win-banner-details"></p>
+      </div>
+      <button id="btn-banner-ack" class="btn btn-ack-large" type="button">
+        Alarm stumm / quittieren
+      </button>
+    </div>
+  </div>
+
+  <!-- Simulation Banner -->
+  <div id="sim-banner" class="sim-banner hidden" role="status">
+    <div class="sim-banner-inner">
+      <span><strong>SIMULATIONSMODUS AKTIV:</strong> <span id="sim-banner-label"></span></span>
+      <button id="btn-sim-stop-top" class="btn btn-sm btn-dark" type="button">
+        Simulation beenden (Live 2026)
+      </button>
+    </div>
+  </div>
+
+  <div class="container">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">€</div>
+        <div>
+          <h1>El Gordo Live-Tracker <span id="header-year">2026</span></h1>
+          <p class="subtitle">Lotería de Navidad · Privater Selbsthosting-Monitor</p>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="clock-box">
+          <div class="clock-label">Aktuelle Zeit (<span id="clock-tz">Europe/Berlin</span>)</div>
+          <div id="live-clock" class="clock-value">--.--.----, --:--:--</div>
+        </div>
+        <div id="sse-badge" class="pill pill-muted">
+          <span class="dot"></span>
+          <span id="sse-label">Verbinde…</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Sound / Alarm Bar -->
+    <section class="alarm-bar card" aria-label="Alarm-Steuerung">
+      <div class="alarm-bar-status">
+        <span id="sound-pill" class="pill pill-warn">
+          <span class="dot"></span>
+          <span id="sound-status-text">Sound gesperrt — bitte aktivieren</span>
+        </span>
+        <span class="hint">
+          Browser blockieren automatischen Ton bis zum ersten Klick. Einmal aktivieren, damit es bei Treffern laut knallt.
+        </span>
+      </div>
+      <div class="alarm-bar-actions">
+        <button id="btn-sound-enable" class="btn btn-gold" type="button">Sound aktivieren</button>
+        <button id="btn-test-alarm" class="btn btn-secondary" type="button">Test-Alarm</button>
+        <button id="btn-mute-alarm" class="btn btn-danger" type="button" disabled>Alarm stumm / quittieren</button>
+      </div>
+    </section>
+
+    <!-- KPI Row -->
+    <section class="kpi-grid" aria-label="Finanzübersicht">
+      <div class="card kpi-card">
+        <div class="kpi-label">Einsatz gesamt</div>
+        <div id="kpi-stake" class="kpi-value">200,00 €</div>
+        <div id="kpi-ticket-count" class="kpi-sub">10 Lose à 20 €</div>
+      </div>
+      <div id="kpi-payout-card" class="card kpi-card">
+        <div class="kpi-label">Gewinn gesamt (brutto)</div>
+        <div id="kpi-payout" class="kpi-value">0,00 €</div>
+        <div id="kpi-net-sub" class="kpi-sub">Steuerfrei bis 40.000 €/Décimo</div>
+      </div>
+      <div id="kpi-balance-card" class="card kpi-card">
+        <div class="kpi-label">Bilanz</div>
+        <div id="kpi-balance" class="kpi-value">-200,00 €</div>
+        <div id="kpi-balance-sub" class="kpi-sub">Gewinn minus Einsatz</div>
+      </div>
+      <div class="card kpi-card">
+        <div class="kpi-label">Gewinnlose</div>
+        <div id="kpi-winners" class="kpi-value">0 / 10</div>
+        <div id="kpi-draw-status" class="kpi-sub">Warte auf Ziehung</div>
+      </div>
+    </section>
+
+    <!-- Main 2-column content -->
+    <main class="main-grid">
+      <!-- Left: User's 10 Tickets -->
+      <section class="card panel-tickets" aria-label="Deine 10 Lose">
+        <div class="panel-header">
+          <div>
+            <h2>Deine 10 Lose</h2>
+            <p class="panel-sub">Führende Nullen (z. B. <code>07849</code>) werden strikt beibehalten · Beträge pro Décimo (20 €)</p>
+          </div>
+          <div id="tickets-badge" class="pill pill-muted">0 Treffer</div>
+        </div>
+        <div id="tickets-grid" class="tickets-grid"></div>
+      </section>
+
+      <!-- Right: Major Prizes + Polling Controls -->
+      <div class="right-column">
+        <!-- Polling & Scheduler Control -->
+        <section class="card panel-control" aria-label="Polling-Steuerung und Zeitplan">
+          <div class="panel-header">
+            <div>
+              <h2>Polling &amp; Zeitplan</h2>
+              <p id="schedule-reason" class="panel-sub">Lade Zeitplan…</p>
+            </div>
+            <span id="polling-pill" class="pill pill-muted">
+              <span class="dot"></span>
+              <span id="polling-pill-text">Pausiert</span>
+            </span>
+          </div>
+
+          <div class="mode-switch" role="group" aria-label="Polling-Modus">
+            <button class="mode-btn" data-mode="auto" type="button">Auto (Scheduler)</button>
+            <button class="mode-btn" data-mode="manual_on" type="button">Manuell AN</button>
+            <button class="mode-btn" data-mode="manual_off" type="button">Manuell AUS</button>
+          </div>
+
+          <div class="status-meta-grid">
+            <div class="meta-item">
+              <span class="meta-label">Zeitfenster</span>
+              <span id="meta-window" class="meta-val">22.12.2026 · 08:45–15:00</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Countdown</span>
+              <span id="meta-countdown" class="meta-val">--</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Letzter Abruf</span>
+              <span id="meta-last-poll" class="meta-val">Noch kein Abruf</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Aktive Quelle</span>
+              <span id="meta-source" class="meta-val">--</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Ziehungsstatus</span>
+              <span id="meta-draw-status" class="meta-val">Warte auf Ziehung</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Abrufe / Pedrea</span>
+              <span id="meta-counts" class="meta-val">0 · 0 Pedrea</span>
+            </div>
+          </div>
+
+          <div id="error-box" class="error-box hidden" role="alert"></div>
+
+          <div class="control-actions">
+            <button id="btn-poll-now" class="btn btn-primary" type="button">Jetzt prüfen</button>
+            <button id="btn-crosscheck-now" class="btn btn-secondary" type="button">ABC/Vocento Gegencheck</button>
+          </div>
+
+          <details class="scheduler-details">
+            <summary>Zeitplan &amp; Einstellungen anpassen</summary>
+            <form id="scheduler-form" class="scheduler-form">
+              <div class="form-row">
+                <label>
+                  Datum
+                  <input id="input-date" type="date" required />
+                </label>
+                <label>
+                  Zeitzone
+                  <select id="input-timezone">
+                    <option value="Europe/Berlin">Europe/Berlin (MEZ/CET)</option>
+                    <option value="Europe/Madrid">Europe/Madrid (MEZ/CET)</option>
+                    <option value="Europe/Vienna">Europe/Vienna (MEZ/CET)</option>
+                    <option value="Europe/Zurich">Europe/Zurich (MEZ/CET)</option>
+                    <option value="UTC">UTC</option>
+                  </select>
+                </label>
+              </div>
+              <div class="form-row">
+                <label>
+                  Start (HH:MM)
+                  <input id="input-start" type="time" required />
+                </label>
+                <label>
+                  Ende (HH:MM)
+                  <input id="input-end" type="time" required />
+                </label>
+                <label>
+                  Intervall (Sek.)
+                  <input id="input-interval" type="number" min="10" max="300" step="1" required />
+                </label>
+              </div>
+              <label class="checkbox-row">
+                <input id="input-crosscheck" type="checkbox" />
+                <span>Treffer automatisch über ABC/Vocento (2. Quelle) gegenchecken</span>
+              </label>
+              <div class="form-footer">
+                <button class="btn btn-primary" type="submit">Einstellungen speichern</button>
+                <span id="save-feedback" class="save-feedback"></span>
+              </div>
+            </form>
+          </details>
+        </section>
+
+        <!-- 13 Major Prizes Board -->
+        <section class="card panel-majors" aria-label="13 Hauptpreise">
+          <div class="panel-header">
+            <div>
+              <h2>Die 13 Hauptpreise</h2>
+              <p class="panel-sub">Primärquelle RTVE / Europa Press CDN (15s Cache)</p>
+            </div>
+            <span id="majors-count" class="pill pill-muted">0 / 13 gezogen</span>
+          </div>
+          <div id="majors-grid" class="majors-grid"></div>
+        </section>
+
+        <!-- Simulation / Testing Panel -->
+        <section class="card panel-sim" aria-label="Simulation und Vorab-Test">
+          <div class="panel-header">
+            <div>
+              <h2>Vorab-Test &amp; Simulation</h2>
+              <p class="panel-sub">Teste UI, Alarm und führende Nullen schon vor dem 22.12.</p>
+            </div>
+          </div>
+          <div class="sim-actions">
+            <button id="btn-sim-2025" class="btn btn-secondary" type="button">
+              Simulation: 2025er Ziehung
+            </button>
+            <button id="btn-sim-win" class="btn btn-gold-outline" type="button">
+              Simulation: Test-Gewinn (Stufe 1 → 2)
+            </button>
+            <button id="btn-sim-stop" class="btn btn-dark hidden" type="button">
+              Simulation beenden
+            </button>
+          </div>
+          <p class="sim-note">
+            Die 2025er Simulation prüft deine echten 10 Lose gegen die echten 2025er Zahlen (Treffer auf <code>32272</code> &amp; <code>70693</code>).
+            „Test-Gewinn“ löst erst Pedrea (100 € auf <code>07849</code>) und beim 2. Klick El Gordo (400.000 € auf <code>43351</code>) aus.
+          </p>
+        </section>
+      </div>
+    </main>
+
+    <footer class="footer">
+      Live-Daten stammen serverseitig von RTVE / Europa Press (Primär), El Mundo (Fallback) und ABC / Vocento (Gegencheck).
+      Ergebnisse während der Ziehung sind vorläufig — rechtsverbindlich für die Auszahlung ist ausschließlich die offizielle Liste der SELAE.
+    </footer>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

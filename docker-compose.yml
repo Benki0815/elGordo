@@ -1,0 +1,13 @@
+services:
+  elgordo:
+    build: .
+    container_name: el-gordo-tracker
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - TZ=Europe/Berlin
+      - PORT=8080
+      - DATA_DIR=/app/data
+    volumes:
+      - ./data:/app/data
