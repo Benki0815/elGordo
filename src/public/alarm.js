@@ -28,6 +28,8 @@ export class WinAlarmAudio {
     this.loopTimer = null;
     this.autoStopTimer = null;
     this.isPlaying = false;
+    this.lastDrawTickAt = 0;
+    this.drawTickCooldownMs = 4000;
   }
 
   ensureContext() {
@@ -113,6 +115,56 @@ export class WinAlarmAudio {
     gain.connect(ctx.destination);
     osc.start(startTime);
     osc.stop(startTime + duration + 0.04);
+  }
+
+  /**
+   * Subtle, warm, non-intrusive marimba/woodblock "blip" (~150ms, low gain)
+   * when new draw numbers arrive without a win on the user's tickets.
+   */
+  playDrawTick({ force = false } = {}) {
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return false;
+    if (!force && this.isPlaying) return false;
+
+    const nowMs = Date.now();
+    if (!force && nowMs - this.lastDrawTickAt < this.drawTickCooldownMs) {
+      return false;
+    }
+    this.lastDrawTickAt = nowMs;
+
+    const t = ctx.currentTime + 0.01;
+    // Soft warm marimba fundamental (G4 = 392 Hz, ~140ms)
+    const osc1 = ctx.createOscillator();
+    const gain1 = ctx.createGain();
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(392.0, t);
+    osc1.frequency.exponentialRampToValueAtTime(386.0, t + 0.14);
+
+    gain1.gain.setValueAtTime(0.0001, t);
+    gain1.gain.linearRampToValueAtTime(0.095, t + 0.012);
+    gain1.gain.exponentialRampToValueAtTime(0.0001, t + 0.145);
+
+    osc1.connect(gain1);
+    gain1.connect(ctx.destination);
+    osc1.start(t);
+    osc1.stop(t + 0.16);
+
+    // Subtle woody overtone (D5 = 587.33 Hz, very quiet & brief)
+    const osc2 = ctx.createOscillator();
+    const gain2 = ctx.createGain();
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(587.33, t + 0.01);
+
+    gain2.gain.setValueAtTime(0.0001, t + 0.01);
+    gain2.gain.linearRampToValueAtTime(0.028, t + 0.02);
+    gain2.gain.exponentialRampToValueAtTime(0.0001, t + 0.095);
+
+    osc2.connect(gain2);
+    gain2.connect(ctx.destination);
+    osc2.start(t + 0.01);
+    osc2.stop(t + 0.11);
+
+    return true;
   }
 
   playTierBurst(tier = 'pedrea') {

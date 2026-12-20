@@ -2,6 +2,7 @@ import { WinAlarmAudio, resolveAlarmTier } from './alarm.js';
 
 const alarmAudio = new WinAlarmAudio();
 const DEFAULT_TITLE = 'El Gordo Live-Tracker 2026';
+const DRAW_TICK_STORAGE_KEY = 'elgordo_draw_tick_enabled';
 
 let currentState = null;
 let alarmActive = false;
@@ -13,6 +14,8 @@ let eventSource = null;
 let formHydrated = false;
 let ticketsHydrated = false;
 let lastHandledSimNonce = 0;
+let lastLiveDrawState = null;
+let drawTickEnabled = loadDrawTickPreference();
 
 // DOM refs
 const el = {
@@ -26,6 +29,8 @@ const el = {
   btnSoundEnable: document.getElementById('btn-sound-enable'),
   btnTestAlarm: document.getElementById('btn-test-alarm'),
   btnMuteAlarm: document.getElementById('btn-mute-alarm'),
+  inputDrawTick: document.getElementById('input-draw-tick'),
+  btnTestDrawTick: document.getElementById('btn-test-draw-tick'),
   winBanner: document.getElementById('win-banner'),
   winBannerTitle: document.getElementById('win-banner-title'),
   winBannerDetails: document.getElementById('win-banner-details'),
@@ -106,6 +111,23 @@ function escapeHtml(str) {
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
+}
+
+function loadDrawTickPreference() {
+  try {
+    const raw = localStorage.getItem(DRAW_TICK_STORAGE_KEY);
+    return raw === null ? true : raw === 'true';
+  } catch {
+    return true;
+  }
+}
+
+function saveDrawTickPreference(enabled) {
+  try {
+    localStorage.setItem(DRAW_TICK_STORAGE_KEY, enabled ? 'true' : 'false');
+  } catch {
+    // ignore storage errors
+  }
 }
 
 function getAckStorageKey(state) {
@@ -238,13 +260,13 @@ function stopTitleFlash() {
 
 function checkForNewWins(state) {
   const winners = (state.tickets || []).filter((t) => t.payoutEur > 0);
-  if (winners.length === 0) return;
+  if (winners.length === 0) return false;
 
   // In simulation mode, trigger cleanly once per simulation nonce so clicking any tier
   // (even stepping down from El Gordo to Reintegro or clicking the same tier twice) works immediately.
   if (state.simulation) {
     const nonce = Number(state.simulation.nonce || 0);
-    if (nonce <= lastHandledSimNonce) return;
+    if (nonce <= lastHandledSimNonce) return false;
     lastHandledSimNonce = nonce;
 
     const maxPayout = Math.max(...winners.map((t) => t.payoutEur));
@@ -264,7 +286,7 @@ function checkForNewWins(state) {
       .join(' · ');
 
     void triggerWinAlarm({ title, details, tier, sendNotification: false });
-    return;
+    return true;
   }
 
   // Live mode: trigger on first win or whenever any ticket's payout increases
@@ -283,7 +305,7 @@ function checkForNewWins(state) {
     }
   }
 
-  if (upgraded.length === 0) return;
+  if (upgraded.length === 0) return false;
 
   const maxUpgradedPayout = Math.max(...upgraded.map((u) => u.payoutEur));
   const tier = resolveAlarmTier(maxUpgradedPayout);
@@ -296,6 +318,37 @@ function checkForNewWins(state) {
     .join(' · ');
 
   void triggerWinAlarm({ title, details, tier, sendNotification: true });
+  return true;
+}
+
+function detectNewLiveDrawNumbers(state) {
+  // Never fire draw ticks during simulation mode (and preserve live baseline while simulating)
+  if (state.simulation || !state.draw) return false;
+
+  const majorSet = new Set(
+    (state.draw.majorPrizes || [])
+      .filter((m) => m.nummer !== null && m.nummer !== undefined)
+      .map((m) => `${m.index}:${m.nummer}`)
+  );
+  const pedreaCount = Number(state.draw.pedreaCount || 0);
+
+  // Initial page load: establish baseline without playing a sound
+  if (lastLiveDrawState === null) {
+    lastLiveDrawState = { majorSet, pedreaCount };
+    return false;
+  }
+
+  let hasNewMajor = false;
+  for (const key of majorSet) {
+    if (!lastLiveDrawState.majorSet.has(key)) {
+      hasNewMajor = true;
+      break;
+    }
+  }
+  const hasNewPedrea = pedreaCount > lastLiveDrawState.pedreaCount;
+
+  lastLiveDrawState = { majorSet, pedreaCount };
+  return hasNewMajor || hasNewPedrea;
 }
 
 /* Confetti Engine */
@@ -566,7 +619,11 @@ function renderState(state) {
     .join('');
 
   updateLiveClock();
-  checkForNewWins(state);
+  const winTriggered = checkForNewWins(state);
+  const hasNewLiveNumbers = detectNewLiveDrawNumbers(state);
+  if (hasNewLiveNumbers && !winTriggered && !alarmActive && drawTickEnabled && alarmAudio.isUnlocked()) {
+    alarmAudio.playDrawTick();
+  }
 }
 
 /* API Helpers */
@@ -635,6 +692,22 @@ el.btnTestAlarm.addEventListener('click', async () => {
 
 el.btnMuteAlarm.addEventListener('click', () => stopWinAlarm({ acknowledgeCurrent: true }));
 el.btnBannerAck.addEventListener('click', () => stopWinAlarm({ acknowledgeCurrent: true }));
+
+if (el.inputDrawTick) {
+  el.inputDrawTick.checked = drawTickEnabled;
+  el.inputDrawTick.addEventListener('change', () => {
+    drawTickEnabled = Boolean(el.inputDrawTick.checked);
+    saveDrawTickPreference(drawTickEnabled);
+  });
+}
+
+if (el.btnTestDrawTick) {
+  el.btnTestDrawTick.addEventListener('click', async () => {
+    await alarmAudio.unlock({ silent: true });
+    updateSoundBadge();
+    alarmAudio.playDrawTick({ force: true });
+  });
+}
 
 document.querySelectorAll('.mode-btn').forEach((btn) => {
   btn.addEventListener('click', async () => {
