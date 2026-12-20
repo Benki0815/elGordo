@@ -8,7 +8,7 @@ Privater, selbstgehosteter Live-Tracker für die spanische **Lotería de Navidad
 docker compose up -d --build
 ```
 
-Danach im Browser öffnen: **http://localhost:8080**
+Danach im Browser öffnen: **http://localhost:3130** (Port per `HOST_PORT` in `.env` anpassbar)
 
 Auf dem Zielgerät einmal auf **„Sound aktivieren“** klicken (wegen der Browser-Autoplay-Sperre) und optional mit **„Test-Alarm“** oder **„Simulation: 2025er Ziehung“** vorab testen.
 
