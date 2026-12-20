@@ -227,24 +227,58 @@
         <section class="card panel-sim" aria-label="Simulation und Vorab-Test">
           <div class="panel-header">
             <div>
-              <h2>Vorab-Test &amp; Simulation</h2>
-              <p class="panel-sub">Teste UI, Alarm und führende Nullen schon vor dem 22.12.</p>
+              <h2>Gewinnstufen-Simulation &amp; Sound-Test</h2>
+              <p class="panel-sub">Teste Sound, Banner &amp; Konfetti für jede Gewinnstufe direkt auf deinen Losen</p>
             </div>
           </div>
+
+          <div class="sim-ticket-row">
+            <label for="sim-ticket-select">Test-Los:</label>
+            <select id="sim-ticket-select" class="sim-ticket-select"></select>
+          </div>
+
+          <div class="tier-grid" role="group" aria-label="Gewinnstufen simulieren">
+            <button class="tier-btn tier-reintegro" data-tier="reintegro" type="button">
+              <span class="tier-name">Reintegro</span>
+              <span class="tier-amount">20 €</span>
+            </button>
+            <button class="tier-btn tier-pedrea" data-tier="pedrea" type="button">
+              <span class="tier-name">Pedrea</span>
+              <span class="tier-amount">100 €</span>
+            </button>
+            <button class="tier-btn tier-quinto" data-tier="quinto" type="button">
+              <span class="tier-name">5. Preis (Quinto)</span>
+              <span class="tier-amount">6.000 €</span>
+            </button>
+            <button class="tier-btn tier-cuarto" data-tier="cuarto" type="button">
+              <span class="tier-name">4. Preis (Cuarto)</span>
+              <span class="tier-amount">20.000 €</span>
+            </button>
+            <button class="tier-btn tier-tercero" data-tier="tercero" type="button">
+              <span class="tier-name">3. Preis (Tercer)</span>
+              <span class="tier-amount">50.000 €</span>
+            </button>
+            <button class="tier-btn tier-segundo" data-tier="segundo" type="button">
+              <span class="tier-name">2. Preis (Segundo)</span>
+              <span class="tier-amount">125.000 €</span>
+            </button>
+            <button class="tier-btn tier-gordo" data-tier="gordo" type="button">
+              <span class="tier-name">El Gordo (1. Preis)</span>
+              <span class="tier-amount">400.000 €</span>
+            </button>
+          </div>
+
           <div class="sim-actions">
             <button id="btn-sim-2025" class="btn btn-secondary" type="button">
               Simulation: 2025er Ziehung
             </button>
-            <button id="btn-sim-win" class="btn btn-gold-outline" type="button">
-              Simulation: Test-Gewinn (Stufe 1 → 2)
-            </button>
-            <button id="btn-sim-stop" class="btn btn-dark hidden" type="button">
-              Simulation beenden
+            <button id="btn-sim-stop" class="btn btn-dark" type="button" disabled>
+              Simulation zurücksetzen
             </button>
           </div>
           <p class="sim-note">
-            Die 2025er Simulation prüft deine echten 10 Lose gegen die echten 2025er Zahlen (Treffer auf <code>32272</code> &amp; <code>70693</code>).
-            „Test-Gewinn“ löst erst Pedrea (100 € auf <code>07849</code>) und beim 2. Klick El Gordo (400.000 € auf <code>43351</code>) aus.
+            Jeder Klick schaltet Audio automatisch scharf und spielt die eskalierende Sound- &amp; Konfetti-Stufe ab.
+            Die 2025er Simulation prüft gegen die echten 2025er Ergebnisse (<code>32272</code> &amp; <code>70693</code>).
           </p>
         </section>
       </div>

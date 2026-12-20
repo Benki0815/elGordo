@@ -113,7 +113,42 @@ test('HTTP API serves state, persists config, falls back from RTVE to El Mundo, 
     assert.equal(sim2025.simulation.type, '2025');
     assert.equal(sim2025.totals.payoutEur, 120);
 
-    // Simulation mode: progressive Test-Gewinn Stage 1 -> Stage 2
+    // Simulation mode: dedicated 7-tier prize simulations on leading-zero ticket 07849
+    const expectedTiers = [
+      ['reintegro', 20],
+      ['pedrea', 100],
+      ['quinto', 6_000],
+      ['cuarto', 20_000],
+      ['tercero', 50_000],
+      ['segundo', 125_000],
+      ['gordo', 400_000],
+    ];
+    let prevNonce = sim2025.simulation.nonce;
+    for (const [tier, expectedEur] of expectedTiers) {
+      const simTier = await (
+        await fetch(`${base}/api/simulate`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type: 'tier', tier, ticket: '07849' }),
+        })
+      ).json();
+      assert.equal(simTier.simulation.type, 'tier');
+      assert.equal(simTier.simulation.tier, tier);
+      assert.ok(simTier.simulation.nonce > prevNonce);
+      prevNonce = simTier.simulation.nonce;
+      assert.equal(simTier.tickets.find((t) => t.nummer === '07849').payoutEur, expectedEur);
+      assert.equal(simTier.totals.payoutEur, expectedEur);
+    }
+
+    // Invalid tier returns 400
+    const badTierRes = await fetch(`${base}/api/simulate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'tier', tier: 'invalid_tier' }),
+    });
+    assert.equal(badTierRes.status, 400);
+
+    // Simulation mode: backwards-compatible progressive Test-Gewinn Stage 1 -> Stage 2
     const simW1 = await (
       await fetch(`${base}/api/simulate`, {
         method: 'POST',
@@ -134,11 +169,12 @@ test('HTTP API serves state, persists config, falls back from RTVE to El Mundo, 
     assert.equal(simW2.simulation.stage, 2);
     assert.equal(simW2.tickets.find((t) => t.nummer === '43351').payoutEur, 400_000);
 
-    // Stop simulation returns to live polling
+    // Stop simulation returns cleanly to live polling
     rtveShouldFail = false;
     const afterStop = await (await fetch(`${base}/api/simulate/stop`, { method: 'POST' })).json();
     assert.equal(afterStop.simulation, null);
     assert.equal(afterStop.polling.activeSource.id, 'rtve');
+    assert.equal(afterStop.totals.payoutEur, 0);
   } finally {
     await app.close();
     fs.rmSync(dataDir, { recursive: true, force: true });

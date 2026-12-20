@@ -1,4 +1,4 @@
-import { WinAlarmAudio } from './alarm.js';
+import { WinAlarmAudio, resolveAlarmTier } from './alarm.js';
 
 const alarmAudio = new WinAlarmAudio();
 const DEFAULT_TITLE = 'El Gordo Live-Tracker 2026';
@@ -7,9 +7,12 @@ let currentState = null;
 let alarmActive = false;
 let titleFlashTimer = null;
 let confettiRaf = null;
+let confettiWaveTimer = null;
 let confettiParticles = [];
 let eventSource = null;
 let formHydrated = false;
+let ticketsHydrated = false;
+let lastHandledSimNonce = 0;
 
 // DOM refs
 const el = {
@@ -63,10 +66,20 @@ const el = {
   saveFeedback: document.getElementById('save-feedback'),
   majorsCount: document.getElementById('majors-count'),
   majorsGrid: document.getElementById('majors-grid'),
+  simTicketSelect: document.getElementById('sim-ticket-select'),
   btnSim2025: document.getElementById('btn-sim-2025'),
-  btnSimWin: document.getElementById('btn-sim-win'),
   btnSimStop: document.getElementById('btn-sim-stop'),
   confettiCanvas: document.getElementById('confetti-canvas'),
+};
+
+const TIER_VISUALS = {
+  reintegro: { confetti: 35, waves: 0, bannerKicker: 'REINTEGRO · KLEINGEWINN' },
+  pedrea: { confetti: 75, waves: 0, bannerKicker: 'PEDREA · TREFFER!' },
+  quinto: { confetti: 125, waves: 0, bannerKicker: '5. PREIS · GEWINN-ALARM!' },
+  cuarto: { confetti: 165, waves: 1, bannerKicker: '4. PREIS · GROSSER TREFFER!' },
+  tercero: { confetti: 210, waves: 1, bannerKicker: '3. PREIS · HAUPTGEWINN!' },
+  segundo: { confetti: 260, waves: 2, bannerKicker: '2. PREIS · MEGA-ALARM!' },
+  gordo: { confetti: 340, waves: 3, bannerKicker: 'EL GORDO · JACKPOT-ALARM!' },
 };
 
 const eurFmt = new Intl.NumberFormat('de-DE', {
@@ -96,8 +109,7 @@ function escapeHtml(str) {
 }
 
 function getAckStorageKey(state) {
-  const modeKey = state?.simulation ? `sim_${state.simulation.type}` : `live_${state?.meta?.jahr || 2026}`;
-  return `elgordo_ack_${modeKey}`;
+  return `elgordo_ack_live_${state?.meta?.jahr || 2026}`;
 }
 
 function loadAckMap(state) {
@@ -130,17 +142,50 @@ function updateSoundBadge() {
   }
 }
 
-async function triggerWinAlarm({ title, details, isMajor = false, sendNotification = true }) {
+function clearVisualAura() {
+  document.body.classList.remove('alarm-aura-segundo', 'alarm-aura-gordo');
+  if (confettiWaveTimer) {
+    clearInterval(confettiWaveTimer);
+    confettiWaveTimer = null;
+  }
+}
+
+async function triggerWinAlarm({ title, details, tier = 'pedrea', sendNotification = true }) {
   alarmActive = true;
+  clearVisualAura();
+
+  const vis = TIER_VISUALS[tier] || TIER_VISUALS.pedrea;
+  const kickerEl = el.winBanner.querySelector('.win-banner-kicker');
+  if (kickerEl) kickerEl.textContent = vis.bannerKicker;
+
+  el.winBanner.className = `win-banner win-tier-${tier}`;
   el.winBannerTitle.textContent = title;
   el.winBannerDetails.textContent = details;
-  el.winBanner.classList.remove('hidden');
   el.btnMuteAlarm.disabled = false;
 
-  startConfetti(isMajor ? 160 : 90);
+  if (tier === 'segundo') {
+    document.body.classList.add('alarm-aura-segundo');
+  } else if (tier === 'gordo') {
+    document.body.classList.add('alarm-aura-gordo');
+  }
+
+  startConfetti(vis.confetti);
+  if (vis.waves > 0) {
+    let remainingWaves = vis.waves;
+    confettiWaveTimer = setInterval(() => {
+      if (!alarmActive || remainingWaves <= 0) {
+        clearInterval(confettiWaveTimer);
+        confettiWaveTimer = null;
+        return;
+      }
+      remainingWaves -= 1;
+      startConfetti(Math.round(vis.confetti * 0.65));
+    }, 1800);
+  }
+
   startTitleFlash(title);
 
-  const startedAudio = await alarmAudio.startLoop({ isMajor });
+  const startedAudio = await alarmAudio.startLoop({ tier });
   updateSoundBadge();
   if (!startedAudio) {
     el.winBannerDetails.textContent = `${details} (Klicke oben auf „Sound aktivieren“ für Ton!)`;
@@ -158,11 +203,12 @@ async function triggerWinAlarm({ title, details, isMajor = false, sendNotificati
 function stopWinAlarm({ acknowledgeCurrent = true } = {}) {
   alarmActive = false;
   alarmAudio.stop();
+  clearVisualAura();
   stopTitleFlash();
-  el.winBanner.classList.add('hidden');
+  el.winBanner.className = 'win-banner hidden';
   el.btnMuteAlarm.disabled = true;
 
-  if (acknowledgeCurrent && currentState?.tickets) {
+  if (acknowledgeCurrent && currentState && !currentState.simulation && currentState.tickets) {
     const ackMap = loadAckMap(currentState);
     for (const t of currentState.tickets) {
       if (t.payoutEur > (ackMap[t.nummer] || 0)) {
@@ -191,17 +237,47 @@ function stopTitleFlash() {
 }
 
 function checkForNewWins(state) {
+  const winners = (state.tickets || []).filter((t) => t.payoutEur > 0);
+  if (winners.length === 0) return;
+
+  // In simulation mode, trigger cleanly once per simulation nonce so clicking any tier
+  // (even stepping down from El Gordo to Reintegro or clicking the same tier twice) works immediately.
+  if (state.simulation) {
+    const nonce = Number(state.simulation.nonce || 0);
+    if (nonce <= lastHandledSimNonce) return;
+    lastHandledSimNonce = nonce;
+
+    const maxPayout = Math.max(...winners.map((t) => t.payoutEur));
+    const tier =
+      state.simulation.type === 'tier' && TIER_VISUALS[state.simulation.tier]
+        ? state.simulation.tier
+        : resolveAlarmTier(maxPayout);
+
+    const title = `SIMULATION: ${formatEur(state.totals.payoutEur)} Gewinn!`;
+    const details = winners
+      .map(
+        (u) =>
+          `Los ${u.nummer}: ${formatEur(u.payoutEur)}${
+            u.categories.length ? ` (${u.categories.map((c) => c.label).join(', ')})` : ''
+          }`
+      )
+      .join(' · ');
+
+    void triggerWinAlarm({ title, details, tier, sendNotification: false });
+    return;
+  }
+
+  // Live mode: trigger on first win or whenever any ticket's payout increases
   const ackMap = loadAckMap(state);
   const upgraded = [];
 
-  for (const t of state.tickets || []) {
+  for (const t of winners) {
     const prevAck = Number(ackMap[t.nummer] || 0);
     if (t.payoutEur > prevAck) {
       upgraded.push({
         nummer: t.nummer,
         payoutEur: t.payoutEur,
         deltaEur: Math.round((t.payoutEur - prevAck) * 100) / 100,
-        isMajor: t.isMajorWin,
         labels: t.categories.map((c) => c.label).join(', '),
       });
     }
@@ -209,17 +285,17 @@ function checkForNewWins(state) {
 
   if (upgraded.length === 0) return;
 
-  const isMajor = upgraded.some((u) => u.isMajor);
+  const maxUpgradedPayout = Math.max(...upgraded.map((u) => u.payoutEur));
+  const tier = resolveAlarmTier(maxUpgradedPayout);
   const totalDelta = upgraded.reduce((s, u) => s + u.deltaEur, 0);
-  const title = isMajor
-    ? `HAUPTGEWINN! +${formatEur(totalDelta)} (Gesamt: ${formatEur(state.totals.payoutEur)})`
-    : `TREFFER! +${formatEur(totalDelta)} (Gesamt: ${formatEur(state.totals.payoutEur)})`;
+  const prefix = tier === 'gordo' ? 'EL GORDO!' : maxUpgradedPayout >= 1000 ? 'HAUPTGEWINN!' : 'TREFFER!';
+  const title = `${prefix} +${formatEur(totalDelta)} (Gesamt: ${formatEur(state.totals.payoutEur)})`;
 
   const details = upgraded
     .map((u) => `Los ${u.nummer}: ${formatEur(u.payoutEur)}${u.labels ? ` (${u.labels})` : ''}`)
     .join(' · ');
 
-  void triggerWinAlarm({ title, details, isMajor });
+  void triggerWinAlarm({ title, details, tier, sendNotification: true });
 }
 
 /* Confetti Engine */
@@ -229,19 +305,19 @@ function startConfetti(count = 100) {
   canvas.width = window.innerWidth;
   canvas.height = window.innerHeight;
 
-  const colors = ['#f5c542', '#10b981', '#fbbf24', '#38bdf8', '#f87171', '#ffffff'];
+  const colors = ['#f5c542', '#10b981', '#fbbf24', '#38bdf8', '#f87171', '#ffffff', '#fb923c'];
   for (let i = 0; i < count; i++) {
     confettiParticles.push({
       x: Math.random() * canvas.width,
-      y: -20 - Math.random() * canvas.height * 0.4,
-      w: 7 + Math.random() * 6,
+      y: -20 - Math.random() * canvas.height * 0.45,
+      w: 7 + Math.random() * 7,
       h: 4 + Math.random() * 5,
-      vx: (Math.random() - 0.5) * 4.5,
-      vy: 2.5 + Math.random() * 4.5,
+      vx: (Math.random() - 0.5) * 5.2,
+      vy: 2.5 + Math.random() * 5.2,
       rot: Math.random() * Math.PI * 2,
-      vrot: (Math.random() - 0.5) * 0.2,
+      vrot: (Math.random() - 0.5) * 0.22,
       color: colors[Math.floor(Math.random() * colors.length)],
-      life: 160 + Math.random() * 90,
+      life: 160 + Math.random() * 110,
     });
   }
 
@@ -323,14 +399,34 @@ function renderState(state) {
   currentState = state;
   el.headerYear.textContent = state.meta?.jahr || 2026;
 
-  // Simulation Banner
+  // Populate Test-Los dropdown once (defaulting to leading-zero 07849)
+  if (!ticketsHydrated && state.tickets?.length) {
+    const defaultTicket =
+      state.tickets.find((t) => t.nummer.startsWith('0'))?.nummer || state.tickets[0].nummer;
+    el.simTicketSelect.innerHTML = state.tickets
+      .map(
+        (t) =>
+          `<option value="${escapeHtml(t.nummer)}"${
+            t.nummer === defaultTicket ? ' selected' : ''
+          }>Los ${escapeHtml(t.nummer)}</option>`
+      )
+      .join('');
+    ticketsHydrated = true;
+  }
+
+  // Simulation Banner & Tier Buttons State
+  const activeTier = state.simulation?.type === 'tier' ? state.simulation.tier : null;
+  document.querySelectorAll('.tier-btn').forEach((btn) => {
+    btn.classList.toggle('active-sim', btn.dataset.tier === activeTier);
+  });
+
   if (state.simulation) {
     el.simBanner.classList.remove('hidden');
     el.simBannerLabel.textContent = state.simulation.label;
-    el.btnSimStop.classList.remove('hidden');
+    el.btnSimStop.disabled = false;
   } else {
     el.simBanner.classList.add('hidden');
-    el.btnSimStop.classList.add('hidden');
+    el.btnSimStop.disabled = true;
   }
 
   // KPIs
@@ -519,7 +615,7 @@ function connectSse() {
 
 /* Event Handlers */
 el.btnSoundEnable.addEventListener('click', async () => {
-  await alarmAudio.unlock();
+  await alarmAudio.unlock({ silent: false });
   updateSoundBadge();
   if ('Notification' in window && Notification.permission === 'default') {
     Notification.requestPermission().catch(() => {});
@@ -527,12 +623,12 @@ el.btnSoundEnable.addEventListener('click', async () => {
 });
 
 el.btnTestAlarm.addEventListener('click', async () => {
-  await alarmAudio.unlock();
+  await alarmAudio.unlock({ silent: true });
   updateSoundBadge();
   await triggerWinAlarm({
     title: 'TEST-ALARM — Sound & Konfetti funktionieren!',
-    details: 'So klingt und blinkt der Gewinn-Alarm, sobald eines deiner 10 Lose gezogen wird.',
-    isMajor: true,
+    details: 'So klingt und blinkt der volle Alarm bei einem großen Gewinn.',
+    tier: 'gordo',
     sendNotification: false,
   });
 });
@@ -603,11 +699,28 @@ el.schedulerForm.addEventListener('submit', async (evt) => {
   }
 });
 
+// Dedicated 7-tier simulation buttons (auto-unlock Web Audio silently so tier sound plays immediately!)
+document.querySelectorAll('.tier-btn').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    await alarmAudio.unlock({ silent: true });
+    updateSoundBadge();
+    const tier = btn.dataset.tier;
+    const ticket = el.simTicketSelect.value || '07849';
+    btn.disabled = true;
+    try {
+      const state = await postJson('/api/simulate', { type: 'tier', tier, ticket });
+      renderState(state);
+    } catch (err) {
+      alert(`Simulationsfehler: ${err.message}`);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+});
+
 el.btnSim2025.addEventListener('click', async () => {
-  await alarmAudio.unlock();
+  await alarmAudio.unlock({ silent: true });
   updateSoundBadge();
-  // Clear 2025 simulation ack so alarm always triggers fresh when clicking the button
-  localStorage.removeItem('elgordo_ack_sim_2025');
   el.btnSim2025.disabled = true;
   try {
     const state = await postJson('/api/simulate', { type: '2025' });
@@ -619,31 +732,14 @@ el.btnSim2025.addEventListener('click', async () => {
   }
 });
 
-el.btnSimWin.addEventListener('click', async () => {
-  await alarmAudio.unlock();
-  updateSoundBadge();
-  // When resetting back to stage 1, clear test_win ack so stage 1 triggers cleanly
-  if (!currentState?.simulation || currentState.simulation.type !== 'test_win' || currentState.simulation.stage === 2) {
-    localStorage.removeItem('elgordo_ack_sim_test_win');
-  }
-  el.btnSimWin.disabled = true;
-  try {
-    const state = await postJson('/api/simulate', { type: 'test_win' });
-    renderState(state);
-  } catch (err) {
-    alert(`Simulationsfehler: ${err.message}`);
-  } finally {
-    el.btnSimWin.disabled = false;
-  }
-});
-
 async function handleStopSimulation() {
   stopWinAlarm({ acknowledgeCurrent: false });
+  lastHandledSimNonce = 0;
   try {
     const state = await postJson('/api/simulate/stop');
     renderState(state);
   } catch (err) {
-    alert(`Fehler beim Beenden: ${err.message}`);
+    alert(`Fehler beim Zurücksetzen: ${err.message}`);
   }
 }
 

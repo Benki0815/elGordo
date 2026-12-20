@@ -26,8 +26,9 @@ export class LotteryPoller extends EventEmitter {
     this.isPolling = false;
     this.pollCount = 0;
 
-    // Simulation state: null | { type: '2025' | 'test_win', stage: number, label: string }
+    // Simulation state: null | { type: '2025' | 'tier' | 'test_win', tier?: string, nonce: number, stage?: number, label: string }
     this.simulation = null;
+    this.simulationNonce = 0;
     this.vocentoCache = new Map(); // ticketPadded -> { checkedAt, prizePerDecimo, status }
 
     this.lastPollAt = null;
@@ -241,21 +242,27 @@ export class LotteryPoller extends EventEmitter {
   }
 
   /**
-   * Simulation modes so the user can test UI, leading-zero matching, and loud alarm before Dec 22.
-   *  - '2025': Real 2025 El Gordo major prizes (+ optional live Vocento 2025 cross-check)
+   * Simulation modes so the user can test UI, leading-zero matching, and escalating alarms before Dec 22.
+   *  - '2025': Real 2025 El Gordo major prizes (+ live Vocento 2025 cross-check)
    *            Hits user's real tickets 32272 (20 EUR Reintegro) and 70693 (100 EUR 2 Endziffern 3. Preis).
-   *  - 'test_win': Progressive win on user's tickets (Stage 1: Pedrea 100 EUR on 07849 ->
-   *                Stage 2: El Gordo 400.000 EUR on 43351 + Reintegro on 82471).
+   *  - 'tier': Dedicated simulation for each prize tier on a chosen ticket (default: leading-zero 07849):
+   *            reintegro (20 EUR), pedrea (100 EUR), quinto (6,000 EUR), cuarto (20,000 EUR),
+   *            tercero (50,000 EUR), segundo (125,000 EUR), gordo (400,000 EUR).
+   *  - 'test_win': Backwards-compatible progressive 2-stage test win (Pedrea -> El Gordo).
    */
-  async startSimulation(type = '2025') {
+  async startSimulation(type = '2025', options = {}) {
     const now = this.nowFn();
     this.lastPollAt = now;
     this.lastSuccessAt = now;
     this.lastError = null;
+    this.simulationNonce += 1;
+    const nonce = this.simulationNonce;
 
     if (type === '2025') {
       this.simulation = {
         type: '2025',
+        tier: '2025',
+        nonce,
         stage: 1,
         label: 'Simulation: Echte Ziehung 2025 (El Gordo 79432)',
       };
@@ -282,6 +289,45 @@ export class LotteryPoller extends EventEmitter {
       return this.getSnapshot();
     }
 
+    if (type === 'tier') {
+      const tier = String(options?.tier || 'pedrea').toLowerCase();
+      const defaultTicket =
+        this.loseData.lose.find((t) => t.nummer.startsWith('0'))?.nummer ||
+        this.loseData.lose[0]?.nummer ||
+        '07849';
+      const targetNorm = normalizeTicketNumber(options?.ticket || defaultTicket);
+      const targetInt = targetNorm.int;
+      const allTicketInts = this.loseData.lose.map((t) => normalizeTicketNumber(t.nummer).int);
+
+      const tierConfig = buildTierDraw(tier, targetInt, targetNorm.padded, allTicketInts);
+      this.simulation = {
+        type: 'tier',
+        tier,
+        ticket: targetNorm.padded,
+        nonce,
+        label: tierConfig.label,
+      };
+      this.primeros = tierConfig.primeros;
+      this.pedreaCount = tierConfig.pedreaCount;
+      this.drawStatus = 'in_progress';
+      this.feedUpdatedAt = now.toISOString();
+      this.activeSource = {
+        id: `simulation_tier_${tier}`,
+        name: `Simulation (${tierConfig.shortName})`,
+        latencyMs: 0,
+        notModified: false,
+        fallbackUsed: false,
+        trigger: 'simulation',
+      };
+      this.evaluation = evaluateTickets(this.loseData.lose, {
+        mode: 'structured',
+        primeros: this.primeros,
+        pedreaSet: tierConfig.pedreaSet,
+      });
+      this.emitState();
+      return this.getSnapshot();
+    }
+
     // Progressive test_win simulation: stage 1 -> stage 2
     const nextStage = this.simulation?.type === 'test_win' && this.simulation.stage === 1 ? 2 : 1;
     const firstTicket = normalizeTicketNumber(this.loseData.lose[0]?.nummer || '43351').int;
@@ -292,6 +338,8 @@ export class LotteryPoller extends EventEmitter {
     if (nextStage === 1) {
       this.simulation = {
         type: 'test_win',
+        tier: 'pedrea',
+        nonce,
         stage: 1,
         label: `Test-Gewinn Stufe 1: Pedrea (100 €) auf Los ${formatTicketNumber(leadingZeroTicket)}`,
       };
@@ -319,6 +367,8 @@ export class LotteryPoller extends EventEmitter {
     } else {
       this.simulation = {
         type: 'test_win',
+        tier: 'gordo',
+        nonce,
         stage: 2,
         label: `Test-Gewinn Stufe 2 (Upgrade!): El Gordo (400.000 €) auf Los ${formatTicketNumber(firstTicket)}!`,
       };
@@ -447,4 +497,110 @@ function buildVerificationObject(primaryPerDecimo, vocentoPerDecimo) {
     prizePerDecimo: vocentoPerDecimo,
     note: `Abweichung: ABC/Vocento meldet ${vocentoPerDecimo} €`,
   };
+}
+
+/**
+ * Picks a simulated El Gordo number that shares ONLY the last digit (Reintegro) with targetInt
+ * and avoids colliding with any ticket's exact number, adjacency, centena, or last 2 digits.
+ */
+function pickCleanReintegroGordo(targetInt, allTicketInts) {
+  const lastDigit = targetInt % 10;
+  for (let step = 1; step < 999; step++) {
+    const candidate = (step * 1010 + lastDigit) % 100_000;
+    const collides = allTicketInts.some((t) => {
+      if (t === candidate) return true;
+      const prev = (candidate - 1 + 100_000) % 100_000;
+      const next = (candidate + 1) % 100_000;
+      if (t === prev || t === next) return true;
+      if (Math.floor(t / 100) === Math.floor(candidate / 100)) return true;
+      if (t % 100 === candidate % 100) return true;
+      return false;
+    });
+    if (!collides) return candidate;
+  }
+  return (targetInt + 10_010) % 100_000;
+}
+
+function buildTierDraw(tier, targetInt, targetPadded, allTicketInts) {
+  const emptyPrimeros = Array(13).fill(null);
+
+  switch (tier) {
+    case 'reintegro': {
+      const gordo = pickCleanReintegroGordo(targetInt, allTicketInts);
+      const primeros = [...emptyPrimeros];
+      primeros[0] = gordo;
+      return {
+        shortName: 'Reintegro · 20 €',
+        label: `Reintegro (20 €) auf Los ${targetPadded} (simulierter Gordo ${formatTicketNumber(gordo)})`,
+        primeros,
+        pedreaSet: new Set(),
+        pedreaCount: 0,
+      };
+    }
+    case 'pedrea':
+      return {
+        shortName: 'Pedrea · 100 €',
+        label: `Pedrea (100 €) auf Los ${targetPadded}`,
+        primeros: emptyPrimeros,
+        pedreaSet: new Set([targetInt]),
+        pedreaCount: 1,
+      };
+    case 'quinto': {
+      const primeros = [...emptyPrimeros];
+      primeros[5] = targetInt;
+      return {
+        shortName: '5. Preis · 6.000 €',
+        label: `5. Preis / Quinto Premio (6.000 €) auf Los ${targetPadded}`,
+        primeros,
+        pedreaSet: new Set(),
+        pedreaCount: 0,
+      };
+    }
+    case 'cuarto': {
+      const primeros = [...emptyPrimeros];
+      primeros[3] = targetInt;
+      return {
+        shortName: '4. Preis · 20.000 €',
+        label: `4. Preis / Cuarto Premio (20.000 €) auf Los ${targetPadded}`,
+        primeros,
+        pedreaSet: new Set(),
+        pedreaCount: 0,
+      };
+    }
+    case 'tercero': {
+      const primeros = [...emptyPrimeros];
+      primeros[2] = targetInt;
+      return {
+        shortName: '3. Preis · 50.000 €',
+        label: `3. Preis / Tercer Premio (50.000 €) auf Los ${targetPadded}`,
+        primeros,
+        pedreaSet: new Set(),
+        pedreaCount: 0,
+      };
+    }
+    case 'segundo': {
+      const primeros = [...emptyPrimeros];
+      primeros[1] = targetInt;
+      return {
+        shortName: '2. Preis · 125.000 €',
+        label: `2. Preis / Segundo Premio (125.000 €) auf Los ${targetPadded}`,
+        primeros,
+        pedreaSet: new Set(),
+        pedreaCount: 0,
+      };
+    }
+    case 'gordo': {
+      const primeros = [...emptyPrimeros];
+      primeros[0] = targetInt;
+      return {
+        shortName: 'El Gordo · 400.000 €',
+        label: `EL GORDO — 1. Preis (400.000 €) auf Los ${targetPadded}!`,
+        primeros,
+        pedreaSet: new Set(),
+        pedreaCount: 0,
+      };
+    }
+    default:
+      throw new Error(`Unbekannte Gewinnstufe: ${tier}`);
+  }
 }

@@ -142,9 +142,19 @@ export function createApp({
 
       if (req.method === 'POST' && pathname === '/api/simulate') {
         const body = await readJsonBody(req);
-        const type = body?.type === 'test_win' ? 'test_win' : '2025';
-        const snapshot = await poller.startSimulation(type);
-        return sendJson(res, 200, snapshot);
+        try {
+          const type =
+            body?.type === 'tier' || body?.type === 'test_win' || body?.type === '2025'
+              ? body.type
+              : '2025';
+          const snapshot = await poller.startSimulation(type, {
+            tier: body?.tier,
+            ticket: body?.ticket,
+          });
+          return sendJson(res, 200, snapshot);
+        } catch (err) {
+          return sendJson(res, 400, { error: err.message });
+        }
       }
 
       if (req.method === 'POST' && pathname === '/api/simulate/stop') {

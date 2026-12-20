@@ -24,9 +24,10 @@ Auf dem Zielgerät einmal auf **„Sound aktivieren“** klicken (wegen der Brow
   - Standard-Zeitfenster: **22.12.2026, 08:45–15:00 CET (`Europe/Berlin`)**, direkt in der UI anpassbar und persistent in `data/config.json`.
 - **Gewinn-Alarm („Radau“):**
   - Lauter Web-Audio-Fanfaren-/Sirenen-Alarm, blinkendes Gewinn-Banner, Konfetti und Tab-Titel-Alarm bei jedem neuen Treffer oder bei Erhöhung des Gewinns auf einem Los.
-- **Vorab-Simulation:**
-  - **2025er Ziehung:** Prüft deine 10 Lose gegen die echten 2025er Ergebnisse.
-  - **Test-Gewinn (Stufe 1 → 2):** Testet erst Pedrea auf `07849` (führende Null) und beim zweiten Klick El Gordo auf `43351` (Alarm-Retrigger bei Gewinnerhöhung).
+- **Vorab-Simulation (7 Gewinnstufen + 2025er Ziehung):**
+  - **7 Gewinnstufen-Buttons:** Reintegro (20 €), Pedrea (100 €), 5. Preis (6.000 €), 4. Preis (20.000 €), 3. Preis (50.000 €), 2. Preis (125.000 €) und El Gordo (400.000 €) auf jedem gewünschten Test-Los (Standard: `07849`) mit stufenweise eskalierendem Sound, Banner-Stil und Konfetti.
+  - **2025er Ziehung:** Prüft deine 10 Lose gegen die echten 2025er Ergebnisse (`32272` & `70693`).
+  - **Simulation zurücksetzen:** Kehrt sauber zu den Live-2026-Daten zurück.
 
 ## Daten & Konfiguration
 
