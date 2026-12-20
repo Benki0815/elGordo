@@ -43,11 +43,32 @@ export class WinAlarmAudio {
     return Boolean(this.ctx && this.ctx.state === 'running');
   }
 
+  primeIosAudio(ctx) {
+    // Playing a 1-sample silent buffer synchronously inside a touch/click handler
+    // reliably wakes iOS Safari's Web Audio hardware output before async fetches.
+    try {
+      const buffer = ctx.createBuffer(1, 1, 22050);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.start(0);
+    } catch {
+      // ignore if browser disallows priming before resume
+    }
+  }
+
   async unlock({ silent = false } = {}) {
     const ctx = this.ensureContext();
     if (!ctx) return false;
-    if (ctx.state === 'suspended') {
-      await ctx.resume();
+
+    this.primeIosAudio(ctx);
+
+    if (ctx.state !== 'running') {
+      try {
+        await ctx.resume();
+      } catch {
+        return false;
+      }
     }
     if (ctx.state === 'running') {
       if (!silent) {
@@ -249,7 +270,7 @@ export class WinAlarmAudio {
     this.stop();
     const ctx = this.ensureContext();
     if (!ctx) return false;
-    if (ctx.state === 'suspended') {
+    if (ctx.state !== 'running') {
       try {
         await ctx.resume();
       } catch {

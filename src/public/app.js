@@ -753,6 +753,25 @@ window.addEventListener('keydown', (evt) => {
   }
 });
 
+// Mobile / iOS Safari gesture unlock: silently unlock Web Audio on first tap anywhere
+// so subsequent alarms or simulation buttons play reliably without waiting for a second tap.
+function handleFirstGestureUnlock() {
+  if (alarmAudio.isUnlocked()) return;
+  alarmAudio.unlock({ silent: true }).then((unlocked) => {
+    if (unlocked) updateSoundBadge();
+  });
+}
+window.addEventListener('touchstart', handleFirstGestureUnlock, { passive: true });
+window.addEventListener('pointerdown', handleFirstGestureUnlock, { passive: true });
+
+// Keep confetti canvas fitted on mobile orientation / viewport resize
+window.addEventListener('resize', () => {
+  if (confettiParticles.length > 0) {
+    el.confettiCanvas.width = window.innerWidth;
+    el.confettiCanvas.height = window.innerHeight;
+  }
+});
+
 // Init
 updateSoundBadge();
 updateLiveClock();
