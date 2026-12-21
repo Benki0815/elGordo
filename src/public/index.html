@@ -226,7 +226,7 @@
           <div class="panel-header">
             <div>
               <h2>Die 13 Hauptpreise</h2>
-              <p class="panel-sub">Primärquelle RTVE / Europa Press CDN (15s Cache)</p>
+              <p class="panel-sub">Primärquelle RTVE / Europa Press CDN · Hover/Tippen auf ⓘ zeigt alle Gewinnkonstellationen</p>
             </div>
             <span id="majors-count" class="pill pill-muted">0 / 13 gezogen</span>
           </div>
@@ -238,7 +238,7 @@
           <div class="panel-header">
             <div>
               <h2>Gewinnstufen-Simulation &amp; Sound-Test</h2>
-              <p class="panel-sub">Teste Sound, Banner &amp; Konfetti für jede Gewinnstufe direkt auf deinen Losen</p>
+              <p class="panel-sub">Teste Sound, Banner &amp; Konfetti für jede Gewinnstufe · ⓘ erklärt die jeweilige Gewinnregel</p>
             </div>
           </div>
 
@@ -248,34 +248,55 @@
           </div>
 
           <div class="tier-grid" role="group" aria-label="Gewinnstufen simulieren">
-            <button class="tier-btn tier-reintegro" data-tier="reintegro" type="button">
-              <span class="tier-name">Reintegro</span>
-              <span class="tier-amount">20 €</span>
-            </button>
-            <button class="tier-btn tier-pedrea" data-tier="pedrea" type="button">
-              <span class="tier-name">Pedrea</span>
-              <span class="tier-amount">100 €</span>
-            </button>
-            <button class="tier-btn tier-quinto" data-tier="quinto" type="button">
-              <span class="tier-name">5. Preis (Quinto)</span>
-              <span class="tier-amount">6.000 €</span>
-            </button>
-            <button class="tier-btn tier-cuarto" data-tier="cuarto" type="button">
-              <span class="tier-name">4. Preis (Cuarto)</span>
-              <span class="tier-amount">20.000 €</span>
-            </button>
-            <button class="tier-btn tier-tercero" data-tier="tercero" type="button">
-              <span class="tier-name">3. Preis (Tercer)</span>
-              <span class="tier-amount">50.000 €</span>
-            </button>
-            <button class="tier-btn tier-segundo" data-tier="segundo" type="button">
-              <span class="tier-name">2. Preis (Segundo)</span>
-              <span class="tier-amount">125.000 €</span>
-            </button>
-            <button class="tier-btn tier-gordo" data-tier="gordo" type="button">
-              <span class="tier-name">El Gordo (1. Preis)</span>
-              <span class="tier-amount">400.000 €</span>
-            </button>
+            <div class="tier-item">
+              <button class="tier-btn tier-reintegro" data-tier="reintegro" data-tooltip-type="tier" data-tooltip-key="reintegro" title="Reintegro (20 €): Letzte Ziffer stimmt mit El Gordo überein." type="button">
+                <span class="tier-name">Reintegro</span>
+                <span class="tier-amount">20 €</span>
+              </button>
+              <button class="tier-info-btn" data-tooltip-type="tier" data-tooltip-key="reintegro" title="Gewinnregel Reintegro anzeigen" aria-label="Gewinnregel Reintegro anzeigen" type="button">ⓘ</button>
+            </div>
+            <div class="tier-item">
+              <button class="tier-btn tier-pedrea" data-tier="pedrea" data-tooltip-type="tier" data-tooltip-key="pedrea" title="Pedrea (100 €): Eine der 1.794 gezogenen Pedrea-Zahlen." type="button">
+                <span class="tier-name">Pedrea</span>
+                <span class="tier-amount">100 €</span>
+              </button>
+              <button class="tier-info-btn" data-tooltip-type="tier" data-tooltip-key="pedrea" title="Gewinnregel Pedrea anzeigen" aria-label="Gewinnregel Pedrea anzeigen" type="button">ⓘ</button>
+            </div>
+            <div class="tier-item">
+              <button class="tier-btn tier-quinto" data-tier="quinto" data-tooltip-type="tier" data-tooltip-key="quinto" title="5. Preis (6.000 €): Exakte 5-stellige Zahl eines der acht 5. Preise." type="button">
+                <span class="tier-name">5. Preis (Quinto)</span>
+                <span class="tier-amount">6.000 €</span>
+              </button>
+              <button class="tier-info-btn" data-tooltip-type="tier" data-tooltip-key="quinto" title="Gewinnregel 5. Preis anzeigen" aria-label="Gewinnregel 5. Preis anzeigen" type="button">ⓘ</button>
+            </div>
+            <div class="tier-item">
+              <button class="tier-btn tier-cuarto" data-tier="cuarto" data-tooltip-type="tier" data-tooltip-key="cuarto" title="4. Preis (20.000 €): Exakte 5-stellige Zahl eines der zwei 4. Preise." type="button">
+                <span class="tier-name">4. Preis (Cuarto)</span>
+                <span class="tier-amount">20.000 €</span>
+              </button>
+              <button class="tier-info-btn" data-tooltip-type="tier" data-tooltip-key="cuarto" title="Gewinnregel 4. Preis anzeigen" aria-label="Gewinnregel 4. Preis anzeigen" type="button">ⓘ</button>
+            </div>
+            <div class="tier-item">
+              <button class="tier-btn tier-tercero" data-tier="tercero" data-tooltip-type="tier" data-tooltip-key="tercero" title="3. Preis (50.000 €): Exakte 5-stellige Zahl des 3. Preises." type="button">
+                <span class="tier-name">3. Preis (Tercer)</span>
+                <span class="tier-amount">50.000 €</span>
+              </button>
+              <button class="tier-info-btn" data-tooltip-type="tier" data-tooltip-key="tercero" title="Gewinnregel 3. Preis anzeigen" aria-label="Gewinnregel 3. Preis anzeigen" type="button">ⓘ</button>
+            </div>
+            <div class="tier-item">
+              <button class="tier-btn tier-segundo" data-tier="segundo" data-tooltip-type="tier" data-tooltip-key="segundo" title="2. Preis (125.000 €): Exakte 5-stellige Zahl des 2. Preises." type="button">
+                <span class="tier-name">2. Preis (Segundo)</span>
+                <span class="tier-amount">125.000 €</span>
+              </button>
+              <button class="tier-info-btn" data-tooltip-type="tier" data-tooltip-key="segundo" title="Gewinnregel 2. Preis anzeigen" aria-label="Gewinnregel 2. Preis anzeigen" type="button">ⓘ</button>
+            </div>
+            <div class="tier-item tier-item-gordo">
+              <button class="tier-btn tier-gordo" data-tier="gordo" data-tooltip-type="tier" data-tooltip-key="gordo" title="El Gordo (400.000 €): Exakte 5-stellige Zahl des 1. Preises." type="button">
+                <span class="tier-name">El Gordo (1. Preis)</span>
+                <span class="tier-amount">400.000 €</span>
+              </button>
+              <button class="tier-info-btn tier-info-gordo" data-tooltip-type="tier" data-tooltip-key="gordo" title="Gewinnregel El Gordo anzeigen" aria-label="Gewinnregel El Gordo anzeigen" type="button">ⓘ</button>
+            </div>
           </div>
 
           <div class="sim-actions">
@@ -299,6 +320,9 @@
       Ergebnisse während der Ziehung sind vorläufig — rechtsverbindlich für die Auszahlung ist ausschließlich die offizielle Liste der SELAE.
     </footer>
   </div>
+
+  <!-- Floating Viewport-Clamped Prize Info Tooltip -->
+  <div id="ui-tooltip" class="ui-tooltip hidden" role="tooltip" aria-hidden="true"></div>
 
   <script type="module" src="/app.js"></script>
 </body>

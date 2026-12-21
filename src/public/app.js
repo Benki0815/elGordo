@@ -16,6 +16,8 @@ let ticketsHydrated = false;
 let lastHandledSimNonce = 0;
 let lastLiveDrawState = null;
 let drawTickEnabled = loadDrawTickPreference();
+let tooltipAnchor = null;
+let tooltipPinned = false;
 
 // DOM refs
 const el = {
@@ -75,6 +77,7 @@ const el = {
   btnSim2025: document.getElementById('btn-sim-2025'),
   btnSimStop: document.getElementById('btn-sim-stop'),
   confettiCanvas: document.getElementById('confetti-canvas'),
+  uiTooltip: document.getElementById('ui-tooltip'),
 };
 
 const TIER_VISUALS = {
@@ -86,6 +89,239 @@ const TIER_VISUALS = {
   segundo: { confetti: 260, waves: 2, bannerKicker: '2. PREIS · MEGA-ALARM!' },
   gordo: { confetti: 340, waves: 3, bannerKicker: 'EL GORDO · JACKPOT-ALARM!' },
 };
+
+const MAJOR_TOOLTIPS = {
+  gordo: {
+    title: 'El Gordo (1. Preis) · pro 20 € Décimo',
+    rows: [
+      ['Exakte 5-stellige Zahl', '400.000 €', true],
+      ['Nachbarzahlen (±1, Aproximación)', '2.000 €', true],
+      ['Gleiche Hunderter (Centena, erste 3 Ziffern)', '100 €', false],
+      ['Letzte 2 Ziffern (Terminación)', '100 €', false],
+      ['Letzte Ziffer (Reintegro)', '20 €', false],
+    ],
+    note: 'Nebenpreise addieren sich. Über 40.000 € fallen 20 % spanische Steuer an (Netto bei 400.000 €: 328.000 €).',
+  },
+  segundo: {
+    title: '2. Preis (Segundo Premio) · pro 20 € Décimo',
+    rows: [
+      ['Exakte 5-stellige Zahl', '125.000 €', true],
+      ['Nachbarzahlen (±1, Aproximación)', '1.250 €', true],
+      ['Gleiche Hunderter (Centena, erste 3 Ziffern)', '100 €', false],
+      ['Letzte 2 Ziffern (Terminación)', '100 €', false],
+    ],
+    note: 'Kein Reintegro auf die letzte Ziffer. Über 40.000 € fallen 20 % Steuer an (Netto bei 125.000 €: 108.000 €).',
+  },
+  tercero: {
+    title: '3. Preis (Tercer Premio) · pro 20 € Décimo',
+    rows: [
+      ['Exakte 5-stellige Zahl', '50.000 €', true],
+      ['Nachbarzahlen (±1, Aproximación)', '960 €', true],
+      ['Gleiche Hunderter (Centena, erste 3 Ziffern)', '100 €', false],
+      ['Letzte 2 Ziffern (Terminación)', '100 €', false],
+    ],
+    note: 'Über 40.000 € fallen 20 % Steuer an (Netto bei 50.000 €: 48.000 €).',
+  },
+  cuarto: {
+    title: '4. Preis (Cuarto Premio · 2× gezogen) · pro 20 € Décimo',
+    rows: [
+      ['Exakte 5-stellige Zahl', '20.000 €', true],
+      ['Gleiche Hunderter (Centena, erste 3 Ziffern)', '100 €', false],
+    ],
+    note: 'Steuerfrei (unter 40.000 € Freibetrag). Keine Nachbarzahlen oder Endziffern.',
+  },
+  quinto: {
+    title: '5. Preis (Quinto Premio · 8× gezogen) · pro 20 € Décimo',
+    rows: [['Exakte 5-stellige Zahl', '6.000 €', true]],
+    note: 'Steuerfrei (unter 40.000 € Freibetrag). Keine Nebenpreise (keine Hunderter oder Nachbarzahlen).',
+  },
+};
+
+const TIER_TOOLTIPS = {
+  reintegro: {
+    title: 'Reintegro · 20 € pro Décimo',
+    desc: 'Letzte Ziffer (Endziffer) deines Loses stimmt mit der letzten Ziffer des El Gordo überein — du bekommst deinen 20 € Einsatz zurück.',
+    note: 'Addiert sich ggf. zu Pedrea, Centena oder Terminación.',
+  },
+  pedrea: {
+    title: 'Pedrea · 100 € pro Décimo',
+    desc: 'Deine 5-stellige Zahl ist eine der 1.794 gezogenen Pedrea-Zahlen (1.000 € pro voller Serie = 100 € pro 20 € Décimo).',
+    note: 'Steuerfrei. Kann sich mit Centena, Endziffern oder Reintegro kombinieren.',
+  },
+  quinto: {
+    title: '5. Preis (Quinto Premio) · 6.000 € pro Décimo',
+    desc: 'Exakte Übereinstimmung aller 5 Ziffern mit einem der acht gezogenen 5. Preise (60.000 € pro Serie).',
+    note: 'Komplett steuerfrei. Keine Nebenpreise für Nachbarzahlen oder Hunderter.',
+  },
+  cuarto: {
+    title: '4. Preis (Cuarto Premio) · 20.000 € pro Décimo',
+    desc: 'Exakte Übereinstimmung aller 5 Ziffern mit einem der zwei gezogenen 4. Preise (200.000 € pro Serie).',
+    note: 'Komplett steuerfrei. Lose im selben Hunderter-Block gewinnen zusätzlich 100 €.',
+  },
+  tercero: {
+    title: '3. Preis (Tercer Premio) · 50.000 € pro Décimo',
+    desc: 'Exakte Übereinstimmung aller 5 Ziffern mit dem 3. Preis (500.000 € pro Serie).',
+    note: 'Netto nach 20 % Hacienda-Steuer über 40.000 €: 48.000 €. Nebenpreise: ±1 = 960 €, Hunderter & 2 Endziffern = je 100 €.',
+  },
+  segundo: {
+    title: '2. Preis (Segundo Premio) · 125.000 € pro Décimo',
+    desc: 'Exakte Übereinstimmung aller 5 Ziffern mit dem 2. Preis (1.250.000 € pro Serie).',
+    note: 'Netto nach 20 % Hacienda-Steuer über 40.000 €: 108.000 €. Nebenpreise: ±1 = 1.250 €, Hunderter & 2 Endziffern = je 100 €.',
+  },
+  gordo: {
+    title: 'El Gordo (1. Preis) · 400.000 € pro Décimo',
+    desc: 'Exakte Übereinstimmung aller 5 Ziffern mit dem Hauptpreis „El Gordo“ (4.000.000 € pro Serie).',
+    note: 'Netto nach 20 % Hacienda-Steuer über 40.000 €: 328.000 €. Nebenpreise: ±1 = 2.000 €, Hunderter & 2 Endziffern = je 100 €, Reintegro = 20 €.',
+  },
+};
+
+function getMajorGroupKey(index) {
+  if (index === 0) return 'gordo';
+  if (index === 1) return 'segundo';
+  if (index === 2) return 'tercero';
+  if (index === 3 || index === 4) return 'cuarto';
+  return 'quinto';
+}
+
+function formatTooltipPlainText(spec) {
+  if (!spec) return '';
+  const parts = [spec.title];
+  if (spec.rows) {
+    parts.push(...spec.rows.map(([label, val]) => `${label}: ${val}`));
+  }
+  if (spec.desc) parts.push(spec.desc);
+  if (spec.note) parts.push(spec.note);
+  return parts.join(' | ');
+}
+
+function getMajorNumByIndex(state, index) {
+  return state?.draw?.majorPrizes?.[index]?.nummer || null;
+}
+
+function buildCategoryTooltip(code, label, perDecimo, ticketNummer, state) {
+  const gordoNum = getMajorNumByIndex(state, 0);
+  const segundoNum = getMajorNumByIndex(state, 1);
+  const terceroNum = getMajorNumByIndex(state, 2);
+  const cuarto1Num = getMajorNumByIndex(state, 3);
+  const cuarto2Num = getMajorNumByIndex(state, 4);
+  const amountStr = formatEur(perDecimo);
+
+  const ref = (num) => (num ? ` (${num})` : '');
+  const centenaPrefix = ticketNummer ? `${ticketNummer.slice(0, 3)}xx` : 'gleiche erste 3 Ziffern';
+
+  if (code === 'gordo') {
+    return {
+      title: `El Gordo (1. Preis) · ${amountStr}`,
+      desc: `Exakter 5-stelliger Haupttreffer: Los ${ticketNummer} entspricht genau dem El Gordo${ref(gordoNum)}.`,
+      note: 'Über 40.000 € fallen 20 % spanische Steuer an (Netto: 328.000 € pro Décimo).',
+    };
+  }
+  if (code === 'aprox1') {
+    return {
+      title: `Aproximación El Gordo (±1) · ${amountStr}`,
+      desc: `Direkte Nachbarzahl (±1) zum El Gordo${ref(gordoNum)} → ${amountStr} pro Décimo.`,
+      note: 'Steuerfrei (unter 40.000 € Freibetrag).',
+    };
+  }
+  if (code === 'centena1') {
+    return {
+      title: `Centena El Gordo · ${amountStr}`,
+      desc: `Los ${ticketNummer} liegt im selben Hunderter-Block (${centenaPrefix}) wie der El Gordo${ref(gordoNum)} → ${amountStr} pro Décimo.`,
+    };
+  }
+  if (code === 'term1') {
+    return {
+      title: `2 Endziffern El Gordo · ${amountStr}`,
+      desc: `Die letzten 2 Ziffern (${ticketNummer.slice(-2)}) stimmen mit dem El Gordo${ref(gordoNum)} überein → ${amountStr} pro Décimo.`,
+    };
+  }
+  if (code === 'reintegro') {
+    return {
+      title: `Reintegro · ${amountStr}`,
+      desc: `Die letzte Ziffer (${ticketNummer.slice(-1)}) stimmt mit dem El Gordo${ref(gordoNum)} überein → 20 € Einsatz zurück.`,
+    };
+  }
+  if (code === 'segundo') {
+    return {
+      title: `2. Preis (Segundo Premio) · ${amountStr}`,
+      desc: `Exakter 5-stelliger Treffer auf den 2. Preis${ref(segundoNum)} → ${amountStr} pro Décimo.`,
+      note: 'Über 40.000 € fallen 20 % Steuer an (Netto: 108.000 € pro Décimo).',
+    };
+  }
+  if (code === 'aprox2') {
+    return {
+      title: `Aproximación 2. Preis (±1) · ${amountStr}`,
+      desc: `Direkte Nachbarzahl (±1) zum 2. Preis${ref(segundoNum)} → ${amountStr} pro Décimo.`,
+    };
+  }
+  if (code === 'centena2') {
+    return {
+      title: `Centena 2. Preis · ${amountStr}`,
+      desc: `Gleicher Hunderter-Block (${centenaPrefix}) wie der 2. Preis${ref(segundoNum)} → ${amountStr} pro Décimo.`,
+    };
+  }
+  if (code === 'term2') {
+    return {
+      title: `2 Endziffern 2. Preis · ${amountStr}`,
+      desc: `Die letzten 2 Ziffern (${ticketNummer.slice(-2)}) stimmen mit dem 2. Preis${ref(segundoNum)} überein → ${amountStr} pro Décimo.`,
+    };
+  }
+  if (code === 'tercero') {
+    return {
+      title: `3. Preis (Tercer Premio) · ${amountStr}`,
+      desc: `Exakter 5-stelliger Treffer auf den 3. Preis${ref(terceroNum)} → ${amountStr} pro Décimo.`,
+      note: 'Über 40.000 € fallen 20 % Steuer an (Netto: 48.000 € pro Décimo).',
+    };
+  }
+  if (code === 'aprox3') {
+    return {
+      title: `Aproximación 3. Preis (±1) · ${amountStr}`,
+      desc: `Direkte Nachbarzahl (±1) zum 3. Preis${ref(terceroNum)} → ${amountStr} pro Décimo.`,
+    };
+  }
+  if (code === 'centena3') {
+    return {
+      title: `Centena 3. Preis · ${amountStr}`,
+      desc: `Gleicher Hunderter-Block (${centenaPrefix}) wie der 3. Preis${ref(terceroNum)} → ${amountStr} pro Décimo.`,
+    };
+  }
+  if (code === 'term3') {
+    return {
+      title: `2 Endziffern 3. Preis · ${amountStr}`,
+      desc: `Die letzten 2 Ziffern (${ticketNummer.slice(-2)}) stimmen mit dem 3. Preis${ref(terceroNum)} überein → ${amountStr} pro Décimo.`,
+    };
+  }
+  if (code === 'cuarto1' || code === 'cuarto2') {
+    const num = code === 'cuarto1' ? cuarto1Num : cuarto2Num;
+    return {
+      title: `4. Preis (Cuarto Premio) · ${amountStr}`,
+      desc: `Exakter 5-stelliger Treffer auf einen der zwei 4. Preise${ref(num)} → ${amountStr} pro Décimo (steuerfrei).`,
+    };
+  }
+  if (code === 'centena4_1' || code === 'centena4_2') {
+    const num = code === 'centena4_1' ? cuarto1Num : cuarto2Num;
+    return {
+      title: `Centena 4. Preis · ${amountStr}`,
+      desc: `Gleicher Hunderter-Block (${centenaPrefix}) wie der 4. Preis${ref(num)} → ${amountStr} pro Décimo.`,
+    };
+  }
+  if (code.startsWith('quinto')) {
+    return {
+      title: `5. Preis (Quinto Premio) · ${amountStr}`,
+      desc: `Exakter 5-stelliger Treffer auf einen der acht 5. Preise → ${amountStr} pro Décimo (steuerfrei).`,
+    };
+  }
+  if (code === 'pedrea') {
+    return {
+      title: `Pedrea · ${amountStr}`,
+      desc: `Los ${ticketNummer} wurde als eine der 1.794 Pedrea-Zahlen gezogen → ${amountStr} pro Décimo (1.000 € pro voller Serie).`,
+    };
+  }
+  return {
+    title: `${label || 'Gewinn'} · ${amountStr}`,
+    desc: `Gesamtgewinn pro 20 € Décimo laut Summen-Feed (${amountStr}).`,
+  };
+}
 
 const eurFmt = new Intl.NumberFormat('de-DE', {
   style: 'currency',
@@ -515,20 +751,35 @@ function renderState(state) {
       const statusText = ticket.isWinner ? 'TREFFER!' : 'Noch kein Gewinn';
 
       const catTags = ticket.categories
-        .map(
-          (c) =>
-            `<span class="tag${c.major ? ' tag-major' : ''}">${escapeHtml(c.label)} (+${escapeHtml(
-              formatEur(c.perDecimo)
-            )})</span>`
-        )
+        .map((c) => {
+          const spec = buildCategoryTooltip(c.code, c.label, c.perDecimo, ticket.nummer, state);
+          const plain = formatTooltipPlainText(spec);
+          return `<button type="button" class="tag tag-interactive${c.major ? ' tag-major' : ''}" data-tooltip-type="category" data-tooltip-code="${escapeHtml(
+            c.code
+          )}" data-tooltip-label="${escapeHtml(c.label)}" data-tooltip-payout="${escapeHtml(
+            c.perDecimo
+          )}" data-tooltip-ticket="${escapeHtml(ticket.nummer)}" title="${escapeHtml(plain)}" aria-label="${escapeHtml(
+            plain
+          )}"><span>${escapeHtml(c.label)} (+${escapeHtml(formatEur(c.perDecimo))})</span><span class="info-glyph" aria-hidden="true">ⓘ</span></button>`;
+        })
         .join('');
 
       let verifyTag = '';
       if (ticket.verification) {
         if (ticket.verification.status === 'confirmed') {
-          verifyTag = `<span class="tag tag-verify-ok">Bestätigt (ABC/Vocento)</span>`;
+          const vText = 'Unabhängig über die zweite Datenquelle (ABC/Vocento) bestätigt.';
+          verifyTag = `<button type="button" class="tag tag-interactive tag-verify-ok" data-tooltip-type="verify" data-tooltip-title="Gegencheck bestätigt" data-tooltip-desc="${escapeHtml(
+            vText
+          )}" title="${escapeHtml(vText)}" aria-label="${escapeHtml(
+            vText
+          )}"><span>Bestätigt (ABC/Vocento)</span><span class="info-glyph" aria-hidden="true">ⓘ</span></button>`;
         } else if (ticket.verification.status === 'pending' || ticket.verification.status === 'mismatch') {
-          verifyTag = `<span class="tag tag-verify-warn">${escapeHtml(ticket.verification.note)}</span>`;
+          const vText = ticket.verification.note || 'Zweite Quelle noch nicht synchron oder abweichend.';
+          verifyTag = `<button type="button" class="tag tag-interactive tag-verify-warn" data-tooltip-type="verify" data-tooltip-title="Gegencheck-Hinweis" data-tooltip-desc="${escapeHtml(
+            vText
+          )}" title="${escapeHtml(vText)}" aria-label="${escapeHtml(
+            vText
+          )}"><span>${escapeHtml(vText)}</span><span class="info-glyph" aria-hidden="true">ⓘ</span></button>`;
         }
       }
 
@@ -606,10 +857,17 @@ function renderState(state) {
   el.majorsGrid.innerHTML = state.draw.majorPrizes
     .map((m) => {
       const drawn = m.nummer !== null;
+      const groupKey = getMajorGroupKey(m.index);
+      const plainTip = formatTooltipPlainText(MAJOR_TOOLTIPS[groupKey]);
       return `
-        <div class="major-item${m.index === 0 ? ' gordo' : ''}">
+        <div class="major-item major-interactive${m.index === 0 ? ' gordo' : ''}" tabindex="0" data-tooltip-type="major" data-tooltip-key="${groupKey}" title="${escapeHtml(
+          plainTip
+        )}" aria-label="${escapeHtml(`${m.label}: ${plainTip}`)}">
           <div>
-            <div class="major-label">${escapeHtml(m.label)}</div>
+            <div class="major-label-row">
+              <span class="major-label">${escapeHtml(m.label)}</span>
+              <span class="info-glyph" aria-hidden="true">ⓘ</span>
+            </div>
             <div class="major-prize">${escapeHtml(formatEur(m.perDecimo))} / Décimo</div>
           </div>
           <div class="major-num${drawn ? ' drawn' : ''}">${drawn ? escapeHtml(m.nummer) : '-----'}</div>
@@ -617,6 +875,10 @@ function renderState(state) {
       `;
     })
     .join('');
+
+  if (tooltipAnchor && !tooltipAnchor.isConnected) {
+    hideTooltip();
+  }
 
   updateLiveClock();
   const winTriggered = checkForNewWins(state);
@@ -819,10 +1081,204 @@ async function handleStopSimulation() {
 el.btnSimStop.addEventListener('click', handleStopSimulation);
 el.btnSimStopTop.addEventListener('click', handleStopSimulation);
 
-// Keyboard shortcut: Escape acknowledges active alarm
+// Keyboard shortcut: Escape acknowledges active alarm or closes open tooltip
 window.addEventListener('keydown', (evt) => {
-  if (evt.key === 'Escape' && alarmActive) {
-    stopWinAlarm({ acknowledgeCurrent: true });
+  if (evt.key === 'Escape') {
+    if (tooltipAnchor) hideTooltip();
+    if (alarmActive) {
+      stopWinAlarm({ acknowledgeCurrent: true });
+    }
+  }
+});
+
+/* Viewport-clamped Hover / Focus / Tap Tooltip Controller */
+function resolveTooltipSpec(target) {
+  if (!target) return null;
+  const type = target.dataset.tooltipType;
+  if (type === 'major') {
+    return MAJOR_TOOLTIPS[target.dataset.tooltipKey] || null;
+  }
+  if (type === 'tier') {
+    return TIER_TOOLTIPS[target.dataset.tooltipKey] || null;
+  }
+  if (type === 'category') {
+    return buildCategoryTooltip(
+      target.dataset.tooltipCode || '',
+      target.dataset.tooltipLabel || '',
+      Number(target.dataset.tooltipPayout || 0),
+      target.dataset.tooltipTicket || '',
+      currentState
+    );
+  }
+  if (type === 'verify') {
+    return {
+      title: target.dataset.tooltipTitle || 'Gegencheck',
+      desc: target.dataset.tooltipDesc || '',
+    };
+  }
+  return null;
+}
+
+function renderTooltipHtml(spec) {
+  let html = `<div class="ui-tooltip-title">${escapeHtml(spec.title)}</div>`;
+  if (spec.rows && spec.rows.length) {
+    html += `<ul class="ui-tooltip-rows">${spec.rows
+      .map(
+        ([label, val, isGold]) =>
+          `<li class="ui-tooltip-row"><span class="ui-tooltip-row-label">${escapeHtml(
+            label
+          )}</span><span class="ui-tooltip-row-val${isGold ? ' gold' : ''}">${escapeHtml(val)}</span></li>`
+      )
+      .join('')}</ul>`;
+  }
+  if (spec.desc) {
+    html += `<p class="ui-tooltip-desc">${escapeHtml(spec.desc)}</p>`;
+  }
+  if (spec.note) {
+    html += `<div class="ui-tooltip-note">${escapeHtml(spec.note)}</div>`;
+  }
+  return html;
+}
+
+function positionTooltip(anchor) {
+  const tip = el.uiTooltip;
+  if (!tip || !anchor) return;
+  const pad = 10;
+  const anchorRect = anchor.getBoundingClientRect();
+  const tipRect = tip.getBoundingClientRect();
+
+  let left = anchorRect.left + anchorRect.width / 2 - tipRect.width / 2;
+  left = Math.max(pad, Math.min(left, window.innerWidth - tipRect.width - pad));
+
+  let top = anchorRect.top - tipRect.height - 10;
+  if (top < pad) {
+    top = anchorRect.bottom + 10;
+  }
+  if (top + tipRect.height > window.innerHeight - pad) {
+    top = Math.max(pad, window.innerHeight - tipRect.height - pad);
+  }
+
+  tip.style.left = `${Math.round(left)}px`;
+  tip.style.top = `${Math.round(top)}px`;
+}
+
+function restoreAnchorTitle(anchor) {
+  if (anchor && anchor.dataset.savedTitle) {
+    anchor.setAttribute('title', anchor.dataset.savedTitle);
+    delete anchor.dataset.savedTitle;
+  }
+}
+
+function showTooltip(anchor, { pinned = false } = {}) {
+  const tip = el.uiTooltip;
+  const spec = resolveTooltipSpec(anchor);
+  if (!tip || !spec) return;
+
+  if (tooltipAnchor && tooltipAnchor !== anchor) {
+    tooltipAnchor.classList.remove('tooltip-open');
+    restoreAnchorTitle(tooltipAnchor);
+  }
+  tooltipAnchor = anchor;
+  tooltipPinned = pinned;
+  anchor.classList.add('tooltip-open');
+
+  // Temporarily suppress native browser title popover while our rich tooltip is visible
+  const existingTitle = anchor.getAttribute('title');
+  if (existingTitle) {
+    anchor.dataset.savedTitle = existingTitle;
+    anchor.removeAttribute('title');
+  }
+
+  tip.innerHTML = renderTooltipHtml(spec);
+  tip.classList.remove('hidden');
+  tip.setAttribute('aria-hidden', 'false');
+  positionTooltip(anchor);
+  tip.classList.add('visible');
+}
+
+function hideTooltip() {
+  const tip = el.uiTooltip;
+  if (tooltipAnchor) {
+    tooltipAnchor.classList.remove('tooltip-open');
+    restoreAnchorTitle(tooltipAnchor);
+    tooltipAnchor = null;
+  }
+  tooltipPinned = false;
+  if (tip) {
+    tip.classList.remove('visible');
+    tip.classList.add('hidden');
+    tip.setAttribute('aria-hidden', 'true');
+  }
+}
+
+// Desktop mouse hover
+document.addEventListener('pointerover', (evt) => {
+  if (evt.pointerType !== 'mouse') return;
+  const target = evt.target.closest('[data-tooltip-type]');
+  if (!target) return;
+  if (!tooltipPinned || tooltipAnchor !== target) {
+    showTooltip(target, { pinned: false });
+  }
+});
+
+document.addEventListener('pointerout', (evt) => {
+  if (evt.pointerType !== 'mouse' || tooltipPinned) return;
+  const leaving = evt.target.closest('[data-tooltip-type]');
+  if (!leaving || leaving !== tooltipAnchor) return;
+  const entering = evt.relatedTarget?.closest?.('[data-tooltip-type]');
+  if (entering === leaving) return;
+  hideTooltip();
+});
+
+// Keyboard accessibility (Tab focus)
+document.addEventListener('focusin', (evt) => {
+  const target = evt.target.closest('[data-tooltip-type]');
+  if (!target) return;
+  showTooltip(target, { pinned: false });
+});
+
+document.addEventListener('focusout', (evt) => {
+  if (tooltipPinned) return;
+  const leaving = evt.target.closest('[data-tooltip-type]');
+  if (leaving && leaving === tooltipAnchor) {
+    hideTooltip();
+  }
+});
+
+// Mobile & desktop tap toggle on info targets (major prizes, ⓘ buttons, ticket prize badges)
+document.addEventListener('click', (evt) => {
+  const simTrigger = evt.target.closest('.tier-btn');
+  if (simTrigger) {
+    hideTooltip();
+    return;
+  }
+
+  const tapTarget = evt.target.closest('.major-interactive, .tier-info-btn, .tag-interactive');
+  if (tapTarget) {
+    if (tooltipPinned && tooltipAnchor === tapTarget) {
+      hideTooltip();
+    } else {
+      showTooltip(tapTarget, { pinned: true });
+    }
+    return;
+  }
+
+  if (tooltipAnchor) {
+    hideTooltip();
+  }
+});
+
+window.addEventListener(
+  'scroll',
+  () => {
+    if (tooltipAnchor) hideTooltip();
+  },
+  { passive: true }
+);
+
+window.addEventListener('resize', () => {
+  if (tooltipAnchor) {
+    positionTooltip(tooltipAnchor);
   }
 });
 
