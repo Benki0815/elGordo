@@ -3,6 +3,7 @@ import { WinAlarmAudio, resolveAlarmTier } from './alarm.js';
 const alarmAudio = new WinAlarmAudio();
 const DEFAULT_TITLE = 'El Gordo Live-Tracker 2026';
 const DRAW_TICK_STORAGE_KEY = 'elgordo_draw_tick_enabled';
+const SIM_PANEL_STORAGE_KEY = 'elgordo_sim_panel_open';
 
 let currentState = null;
 let alarmActive = false;
@@ -16,6 +17,7 @@ let ticketsHydrated = false;
 let lastHandledSimNonce = 0;
 let lastLiveDrawState = null;
 let drawTickEnabled = loadDrawTickPreference();
+let simPanelOpen = loadSimPanelPreference();
 let tooltipAnchor = null;
 let tooltipPinned = false;
 
@@ -73,6 +75,9 @@ const el = {
   saveFeedback: document.getElementById('save-feedback'),
   majorsCount: document.getElementById('majors-count'),
   majorsGrid: document.getElementById('majors-grid'),
+  btnSimToggle: document.getElementById('btn-sim-toggle'),
+  simPanelBody: document.getElementById('sim-panel-body'),
+  simActivePill: document.getElementById('sim-active-pill'),
   simTicketSelect: document.getElementById('sim-ticket-select'),
   btnSim2025: document.getElementById('btn-sim-2025'),
   btnSimStop: document.getElementById('btn-sim-stop'),
@@ -363,6 +368,38 @@ function saveDrawTickPreference(enabled) {
     localStorage.setItem(DRAW_TICK_STORAGE_KEY, enabled ? 'true' : 'false');
   } catch {
     // ignore storage errors
+  }
+}
+
+function loadSimPanelPreference() {
+  try {
+    return localStorage.getItem(SIM_PANEL_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function saveSimPanelPreference(open) {
+  try {
+    localStorage.setItem(SIM_PANEL_STORAGE_KEY, open ? 'true' : 'false');
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function setSimPanelOpen(open, { persist = true } = {}) {
+  simPanelOpen = Boolean(open);
+  if (el.btnSimToggle) {
+    el.btnSimToggle.setAttribute('aria-expanded', simPanelOpen ? 'true' : 'false');
+  }
+  if (el.simPanelBody) {
+    el.simPanelBody.classList.toggle('hidden', !simPanelOpen);
+  }
+  if (!simPanelOpen && tooltipAnchor && el.simPanelBody?.contains(tooltipAnchor)) {
+    hideTooltip();
+  }
+  if (persist) {
+    saveSimPanelPreference(simPanelOpen);
   }
 }
 
@@ -713,9 +750,11 @@ function renderState(state) {
     el.simBanner.classList.remove('hidden');
     el.simBannerLabel.textContent = state.simulation.label;
     el.btnSimStop.disabled = false;
+    if (el.simActivePill) el.simActivePill.classList.remove('hidden');
   } else {
     el.simBanner.classList.add('hidden');
     el.btnSimStop.disabled = true;
+    if (el.simActivePill) el.simActivePill.classList.add('hidden');
   }
 
   // KPIs
@@ -1033,6 +1072,14 @@ el.schedulerForm.addEventListener('submit', async (evt) => {
     el.saveFeedback.textContent = `Fehler: ${err.message}`;
   }
 });
+
+// Collapsible simulation panel toggle (persisted in localStorage, defaults to collapsed)
+if (el.btnSimToggle) {
+  setSimPanelOpen(simPanelOpen, { persist: false });
+  el.btnSimToggle.addEventListener('click', () => {
+    setSimPanelOpen(!simPanelOpen, { persist: true });
+  });
+}
 
 // Dedicated 7-tier simulation buttons (auto-unlock Web Audio silently so tier sound plays immediately!)
 document.querySelectorAll('.tier-btn').forEach((btn) => {
